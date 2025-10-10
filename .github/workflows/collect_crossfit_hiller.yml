@@ -1,0 +1,104 @@
+name: Collect Hiller Mentions (r/crossfit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'Only include items on/after this date (YYYY-MM-DD)'
+        required: false
+        default: '2025-10-01'
+      post_limit:
+        description: 'Max submissions to search'
+        required: true
+        default: '400'
+      comment_limit:
+        description: 'Max recent comments to scan'
+        required: true
+        default: '3000'
+      time_filter:
+        description: 'Reddit search time filter for submissions'
+        required: true
+        type: choice
+        options: ['hour', 'day', 'week', 'month', 'year', 'all']
+        default: 'all'
+      push_csv:
+        description: 'Also commit CSV back to the repo?'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+  # Optional: run nightly at 01:15 UTC
+  # schedule:
+  #   - cron: '15 1 * * *'
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: reddit-hiller-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt || true
+          pip install praw python-dotenv
+
+      - name: Echo inputs (for debugging)
+        run: |
+          echo "since=${{ github.event.inputs.since }}"
+          echo "post_limit=${{ github.event.inputs.post_limit }}"
+          echo "comment_limit=${{ github.event.inputs.comment_limit }}"
+          echo "time_filter=${{ github.event.inputs.time_filter }}"
+          echo "push_csv=${{ github.event.inputs.push_csv }}"
+
+      - name: Run Hiller collector
+        env:
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          REDDIT_USER_AGENT: crossfit-hiller-scraper by GitHub Action
+        run: |
+          set -e
+          mkdir -p data
+          python reddit/collect_reddit_crossfit_hiller.py \
+            --out data/crossfit_hiller.csv \
+            --post-limit "${{ github.event.inputs.post_limit }}" \
+            --comment-limit "${{ github.event.inputs.comment_limit }}" \
+            --time-filter "${{ github.event.inputs.time_filter }}" \
+            ${ { github.event.inputs.since } && echo --since "${{ github.event.inputs.since }}" || echo "" ; }
+
+      - name: List outputs (for debugging)
+        run: |
+          echo "---- repo root ----" && ls -la
+          echo "---- data/ ----" && ls -la data || true
+
+      - name: Upload CSV artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hiller-results-${{ github.run_id }}
+          path: data/crossfit_hiller.csv
+          if-no-files-found: error
+
+      - name: Optionally commit CSV to repo
+        if: ${{ github.event.inputs.push_csv == 'true' }}
+        run: |
+          set -e
+          mkdir -p reports
+          cp data/crossfit_hiller.csv "reports/crossfit_hiller_${{ github.run_id }}.csv"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reports/*.csv || true
+          git commit -m "Add Hiller results CSV (run ${{ github.run_id }})" || echo "Nothing to commit"
+          git push || echo "Nothing pushed"
