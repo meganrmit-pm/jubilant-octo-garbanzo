@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: 'Only include items on/after this date (YYYY-MM-DD)'
+        description: 'Only include items on/after this date (YYYY-MM-DD); leave empty to disable'
         required: false
         default: '2025-10-01'
       post_limit:
@@ -26,7 +26,6 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
-  # Optional schedule:
   # schedule:
   #   - cron: '15 1 * * *'
 
@@ -72,17 +71,12 @@ jobs:
         run: |
           set -e
           mkdir -p data
-          SINCE_INPUT="${{ github.event.inputs.since }}"
-          ARGS=""
-          if [ -n "$SINCE_INPUT" ]; then
-            ARGS="$ARGS --since \"$SINCE_INPUT\""
-          fi
           python reddit/collect_reddit_crossfit_hiller.py \
             --out data/crossfit_hiller.csv \
             --post-limit "${{ github.event.inputs.post_limit }}" \
             --comment-limit "${{ github.event.inputs.comment_limit }}" \
             --time-filter "${{ github.event.inputs.time_filter }}" \
-            $(echo $ARGS)
+            --since "${{ github.event.inputs.since }}"
 
       - name: List outputs (for debugging)
         run: |
