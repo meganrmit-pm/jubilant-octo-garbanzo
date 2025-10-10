@@ -1,5 +1,4 @@
 name: Collect CAP Mentions (simple)
-
 on:
   workflow_dispatch:
     inputs:
