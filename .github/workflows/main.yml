@@ -1,0 +1,99 @@
+name: Collect CAP Mentions (simple)
+
+on:
+  workflow_dispatch:
+    inputs:
+      subreddit:
+        description: 'Subreddit name (without r/)'
+        required: true
+        default: 'crossfit'
+      days_back:
+        description: 'How many days back to search'
+        required: true
+        default: '365'
+      max_posts:
+        description: 'Max posts to scan (overall)'
+        required: true
+        default: '300'
+      per_query_limit:
+        description: 'Max posts per search query'
+        required: true
+        default: '200'
+      push_csv:
+        description: 'Also commit CSVs back to the repo?'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+        default: 'false'
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Echo inputs (for debugging)
+        run: |
+          echo "subreddit=${{ github.event.inputs.subreddit }}"
+          echo "days_back=${{ github.event.inputs.days_back }}"
+          echo "max_posts=${{ github.event.inputs.max_posts }}"
+          echo "per_query_limit=${{ github.event.inputs.per_query_limit }}"
+          echo "push_csv=${{ github.event.inputs.push_csv }}"
+
+      - name: Run collector (simple)
+        env:
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          SUBREDDIT: ${{ github.event.inputs.subreddit }}
+          DAYS_BACK: ${{ github.event.inputs.days_back }}
+          MAX_POSTS: ${{ github.event.inputs.max_posts }}
+          PER_QUERY_LIMIT: ${{ github.event.inputs.per_query_limit }}
+          TOP_N_COMMENTS: 3
+        run: |
+          set -e
+          python --version
+          ls -la
+          python collect_cap_simple.py
+
+      - name: List outputs (for debugging)
+        run: |
+          echo "---- repo root ----"
+          ls -la
+          echo "---- data/ ----"
+          ls -la data || true
+          echo "---- reports/ ----"
+          ls -la reports || true
+
+      - name: Upload CSV artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cap-results-${{ github.run_id }}
+          path: data/*.csv
+          if-no-files-found: error
+
+      - name: Optionally commit CSVs to repo
+        if: ${{ github.event.inputs.push_csv == 'true' }}
+        run: |
+          set -e
+          mkdir -p reports
+          cp data/*.csv reports/ || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reports/*.csv || true
+          git commit -m "Add CAP results CSVs (run ${{ github.run_id }})" || echo "Nothing to commit"
+          git push || echo "Nothing pushed"
