@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "Amplitude": {
+      "url": "https://mcp.amplitude.com/mcp",
+      "transport": "streamable-http"
+    },
+    "Jira": {
+      "url": "https://mcp.atlassian.com/v1/mcp",
+      "transport": "streamable-http"
+    },
+    "Figma": {
+      "url": "http://127.0.0.1:3845/mcp"
+    },
+    "Braze": {
+      "command": "uvx",
+      "args": [
+        "--native-tls",
+        "braze-mcp-server@latest"
+      ],
+      "env": {
+        "BRAZE_API_KEY": "replace-with-your-braze-api-key",
+        "BRAZE_BASE_URL": "https://your-workspace.braze.com"
+      }
+    },
+    "Knowledge": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/workspace/Knowledge"
+      ]
+    }
+  }
+}
